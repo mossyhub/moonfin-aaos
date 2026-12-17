@@ -1,0 +1,72 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-feature android:name="android.hardware.type.automotive" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.landscape" android:required="false" />
+    <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.software.picture_in_picture" android:required="false" />
+    <application android:appCategory="video">
+        <meta-data android:name="com.android.automotive" android:resource="@xml/automotive_app_desc" />
+        <meta-data android:name="com.android.automotive.application.DISTRACTION_OPTIMIZED" android:value="true" />
+        <meta-data android:name="com.google.android.gms.car.application" tools:node="remove" />
+        <activity android:name="org.moonfin.androidtv.MainActivity"
+            android:supportsPictureInPicture="false">
+            <meta-data android:name="distractionOptimized" android:value="true" />
+        </activity>
+        <!-- Keep the upstream icon switcher and all aliases intact. The active
+             icon, not only the default, must be discoverable in the car. -->
+        <activity-alias android:name="org.moonfin.androidtv.AppIconClassic" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconDeepSea" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconPearl" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconAurora" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconDusk" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconEmber" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconLagoon" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconGilded" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconNeon" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconGraphite" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconBlossom" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+        <activity-alias android:name="org.moonfin.androidtv.AppIconStarlight" android:targetActivity="org.moonfin.androidtv.MainActivity">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.CAR_MODE" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.APP_MUSIC" /></intent-filter>
+        </activity-alias>
+    </application>
+</manifest>

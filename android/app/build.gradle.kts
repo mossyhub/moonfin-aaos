@@ -8,9 +8,12 @@ plugins {
     // the real application ids, so a test build under MOONFIN_TEST_ID_SUFFIX
     // (see productFlavors) would fail with "No matching client found". Skipping
     // it there is safe because the initializeApp call is try/caught, so a test
-    // build just runs without push.
+    // build just runs without push. The dedicated AAOS package is not an
+    // upstream Firebase client either; its independent identity must not use
+    // upstream push credentials. Keep upstream mobile and beta builds unchanged.
     id("com.google.gms.google-services")
-        .apply(System.getenv("MOONFIN_TEST_ID_SUFFIX").isNullOrEmpty())
+        .apply(System.getenv("MOONFIN_TEST_ID_SUFFIX").isNullOrEmpty() &&
+            System.getenv("MOONFIN_AAOS") != "true")
     // END: FlutterFire Configuration
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -81,6 +84,17 @@ android {
             versionName = flutter.versionName
             ndk { abiFilters += abis }
             manifestPlaceholders["appName"] = "$baseAppName Beta"
+        }
+        // Separate from the upstream mobile/TV and existing Mossyfin listings.
+        create("aaos") {
+            dimension = "device"
+            applicationId = (findProperty("app.aaosApplicationId") as? String)
+                ?: "com.blazelink.moonfin.aaos"
+            versionCode = flutter.versionCode
+            versionName = flutter.versionName
+            versionNameSuffix = "-aaos"
+            ndk { abiFilters += abis }
+            manifestPlaceholders["appName"] = baseAppName
         }
     }
 

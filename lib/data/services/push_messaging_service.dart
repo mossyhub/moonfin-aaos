@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
 import 'package:get_it/get_it.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:server_core/server_core.dart';
 
 import '../../firebase_options.dart';
@@ -100,6 +101,15 @@ class PushMessagingService extends ChangeNotifier {
   /// listener, which retries once a server can.
   Future<void> registerWithCurrentToken() async {
     if (!PlatformDetection.isMobile) return;
+    // The dedicated AAOS package does not use upstream Firebase credentials.
+    if (PlatformDetection.isAndroid) {
+      try {
+        if ((await PackageInfo.fromPlatform()).packageName ==
+            'com.blazelink.moonfin.aaos') {
+          return;
+        }
+      } catch (_) {}
+    }
     // A server switch reuses the same FCM token, so drop the last server's
     // registration first and let this one get its own.
     _setRegisteredToken(null);

@@ -576,8 +576,8 @@ class MainActivity : AudioServiceActivity(), GamepadsCompatibleActivity {
         methodChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "enableAutoPiP" -> {
-                    pipEnabled = call.argument<Boolean>("enabled") ?: false
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    pipEnabled = (call.argument<Boolean>("enabled") ?: false) && hasPiPFeature()
+                    if (hasPiPFeature() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         setPictureInPictureParams(buildPiPParams(true))
                     }
                     result.success(true)
@@ -1073,13 +1073,12 @@ class MainActivity : AudioServiceActivity(), GamepadsCompatibleActivity {
         return requestEnterPiPIfEligible()
     }
 
+    private fun hasPiPFeature(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+        packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
     private fun requestEnterPiPIfEligible(): Boolean {
-        val hasPiPFeature = packageManager.hasSystemFeature(
-            android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE,
-        )
         if (!pipEnabled) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
-        if (!hasPiPFeature) return false
+        if (!hasPiPFeature()) return false
         if (isInPictureInPictureMode) return true
         if (isFinishing || isDestroyed) return false
         val result = enterPictureInPictureMode(buildPiPParams(true))
