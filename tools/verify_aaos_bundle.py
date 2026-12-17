@@ -42,5 +42,5 @@ assert any(n.get(a + 'name') == 'android.media.browse.MediaBrowserService' for n
 receipt = ROOT / 'build' / 'moonfin-aaos-verified-manifest.xml'
 receipt.parent.mkdir(exist_ok=True)
 receipt.write_text(text)
-print(f'BUNDLE_PREFLIGHT_OK package={root.get("package")} versionCode={CODE} versionName={VERSION}-aaos minSdk={root.find("uses-sdk").get(a+"minSdkVersion")} automotive=true icons=12')
+print(f'BUNDLE_PREFLIGHT_OK package={root.get("package")} versionCode={CODE} versionName={VERSION}-aaos minSdk={minimum} automotive=true icons=12')
 print('AAB_SHA256', hashlib.sha256(BUNDLE.read_bytes()).hexdigest())
