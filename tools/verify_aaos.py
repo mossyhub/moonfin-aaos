@@ -33,6 +33,7 @@ def main():
     activity = app.find('activity')
     assert attr(activity, 'name') == 'org.moonfin.androidtv.MainActivity'
     assert attr(activity, 'supportsPictureInPicture') == 'false'
+    assert activity.get(TOOLS + 'replace') == 'android:supportsPictureInPicture'
     assert attr(activity.find('meta-data'), 'value') == 'true'
     assert attr(activity.find('meta-data'), 'name') == 'distractionOptimized'
     aliases = {attr(n, 'name').removeprefix('.').removeprefix('org.moonfin.androidtv.') for n in base_app.findall('activity-alias')}

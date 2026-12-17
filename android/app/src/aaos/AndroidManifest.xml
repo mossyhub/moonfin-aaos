@@ -15,7 +15,8 @@
         <meta-data android:name="com.android.automotive.application.DISTRACTION_OPTIMIZED" android:value="true" />
         <meta-data android:name="com.google.android.gms.car.application" tools:node="remove" />
         <activity android:name="org.moonfin.androidtv.MainActivity"
-            android:supportsPictureInPicture="false">
+            android:supportsPictureInPicture="false"
+            tools:replace="android:supportsPictureInPicture">
             <meta-data android:name="distractionOptimized" android:value="true" />
         </activity>
         <!-- Keep the upstream icon switcher and all aliases intact. The active
