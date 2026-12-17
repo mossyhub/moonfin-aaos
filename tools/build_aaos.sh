@@ -9,7 +9,7 @@ JDK="${JAVA_HOME:-/home/lance/.local/jdks/temurin-17}"
 export JAVA_HOME="$JDK" ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/home/lance/.local/android-sdk}"
 export MOONFIN_AAOS=true
 export PATH="$JAVA_HOME/bin:$PATH"
-export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false -Dorg.gradle.daemon=false -Dkotlin.compiler.execution.strategy=in-process"
+export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false -Dorg.gradle.daemon=false -Dkotlin.compiler.execution.strategy=in-process '-Dorg.gradle.jvmargs=-Xmx${MOONFIN_GRADLE_HEAP:-3g} -XX:MaxMetaspaceSize=${MOONFIN_GRADLE_METASPACE:-1024m} -Dfile.encoding=UTF-8 -XX:+UseSerialGC -XX:ActiveProcessorCount=2'"
 VERSION="${MOONFIN_VERSION:-3.2.0}"
 CODE="${MOONFIN_VERSION_CODE:-30000170}"
 UPLOAD=0
