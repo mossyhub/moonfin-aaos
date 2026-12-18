@@ -32,7 +32,11 @@ def main():
     assert args.aab.is_file(), 'AAB missing'
     digest = hashlib.sha256(args.aab.read_bytes()).hexdigest()
     creds = service_account.Credentials.from_service_account_file(str(args.sa), scopes=SCOPES)
-    http = AuthorizedHttp(creds, http=httplib2.Http(timeout=300))
+    transport = httplib2.Http(timeout=300)
+    # Google resumable uploads return 308 Resume Incomplete without Location.
+    # httplib2 must return it to googleapiclient instead of following it.
+    transport.follow_redirects = False
+    http = AuthorizedHttp(creds, http=transport)
     svc = build('androidpublisher', 'v3', http=http, cache_discovery=False)
     edit = args.edit_id or svc.edits().insert(packageName=PACKAGE, body={}).execute()['id']
     print(f'edit_id={edit}', flush=True)
