@@ -23,6 +23,11 @@ existing `com.blazelink.mossyfin.aaos` Mossyfin listing.
 - The upstream media/TV features not required by AAOS remain optional. The
   dedicated package does not use upstream Firebase client configuration.
 - The upstream version is preserved (`3.2.0+30000170` at fork baseline).
+- Weekly upstream sync uses `tools/moonfin_weekly_sync.sh` and only published,
+  non-prerelease GitHub tags. Keep feature code in new AAOS/driver-display files
+  with small upstream hooks so merges preserve the overlay without large rewrites.
+- The Jellyfin AAOS weekly job is paused separately; Moonfin has its own weekly
+  job and never reuses or resumes the Jellyfin job.
 - Play Console listing: `4972242000285129154`; dedicated internal track:
   `4699523013417436052` (`automotive:internal`).
 
