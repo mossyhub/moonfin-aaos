@@ -36,6 +36,10 @@ assert any(n.get(a + 'name') == 'com.android.automotive.application.DISTRACTION_
 activity = next(n for n in app.findall('activity') if n.get(a + 'name') == 'org.moonfin.androidtv.MainActivity')
 assert activity.get(a + 'supportsPictureInPicture') == 'false', 'PiP not disabled for AAOS'
 assert any(n.get(a + 'name') == 'distractionOptimized' and n.get(a + 'value') == 'true' for n in activity.findall('meta-data')), 'activity distraction metadata missing'
+driver = next(n for n in app.findall('activity') if n.get(a + 'name') == 'org.moonfin.nativevideo.DriverDisplayActivity')
+assert driver.get(a + 'exported') == 'false', 'driver Activity exported'
+assert driver.get(a + 'launchMode') in {None, '0', 'standard'}, 'driver Activity launch mode changed'
+assert any(n.get(a + 'name') == 'distractionOptimized' and n.get(a + 'value') == 'true' for n in driver.findall('meta-data')), 'driver Activity distraction metadata missing'
 assert sum(n.get(a + 'name', '').endswith('.AppIconClassic') for n in app.findall('activity-alias')) == 1, 'icon alias missing'
 assert len([n for n in app.findall('activity-alias') if '.AppIcon' in n.get(a + 'name', '')]) == 12, 'icon switcher aliases missing'
 assert any(n.get(a + 'name') == 'android.media.browse.MediaBrowserService' for n in app.findall('service/intent-filter/action')), 'media service missing'

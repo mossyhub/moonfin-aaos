@@ -36,6 +36,12 @@ def main():
     assert activity.get(TOOLS + 'replace') == 'android:supportsPictureInPicture'
     assert attr(activity.find('meta-data'), 'value') == 'true'
     assert attr(activity.find('meta-data'), 'name') == 'distractionOptimized'
+    driver = next(n for n in app.findall('activity') if attr(n, 'name') == 'org.moonfin.nativevideo.DriverDisplayActivity')
+    assert attr(driver, 'exported') == 'false'
+    assert attr(driver, 'launchMode') == 'standard'
+    assert attr(driver.find('meta-data'), 'name') == 'distractionOptimized'
+    plugin = (ROOT / 'packages/moonfin_native_video/android/src/main/kotlin/org/moonfin/nativevideo/NativeVideoPlugin.kt').read_text()
+    assert 'ActivityAware' in plugin and 'onAttachedToActivity' in plugin
     aliases = {attr(n, 'name').removeprefix('.').removeprefix('org.moonfin.androidtv.') for n in base_app.findall('activity-alias')}
     aaos_aliases = {attr(n, 'name').removeprefix('.').removeprefix('org.moonfin.androidtv.'): n for n in app.findall('activity-alias')}
     assert aliases == set(aaos_aliases) and len(aliases) == 12

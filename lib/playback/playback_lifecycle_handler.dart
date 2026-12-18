@@ -41,6 +41,10 @@ class PlaybackLifecycleHandler with WidgetsBindingObserver {
   _StaleVideoClaim? _staleVideoClaim;
   _StaleVideoClaim? _staleRestoreClaim;
 
+  static void userLeftPlayback(PlayerBackend? backend) {
+    if (backend is Media3PlayerBackend) unawaited(backend.appUserLeave());
+  }
+
   void setScreenLocked(bool locked) {
     _screenLocked = locked;
   }

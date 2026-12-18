@@ -22,6 +22,7 @@ import '../../../data/utils/episode_cast_utils.dart';
 import '../../../data/utils/server_trickplay.dart';
 import '../../../data/utils/trickplay_headers.dart';
 import '../../../playback/now_playing_artwork.dart';
+import '../../widgets/playback/driver_display_toggle.dart';
 import '../../../playback/subtitle_style.dart';
 import '../../../playback/subtitle_view_config.dart';
 import '../../../playback/system_volume.dart';
@@ -342,6 +343,19 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       unawaited(backend.enterPictureInPicture());
     }
   }
+
+  late final _driver = DriverDisplayScreenBinding(
+    backend: () => _manager.backend,
+    prefersMedia3: () => _prefs.get(UserPreferences.playbackEnginePreference) ==
+        PlaybackEnginePreference.media3,
+    changed: () {
+      if (mounted) setState(() {});
+    },
+    showControls: () {
+      if (mounted) _showControls();
+    },
+  );
+  bool get _driverControlsPinned => _driver.pinned;
 
   bool _controlsVisible = true;
   bool _subtitleDelayOpen = false;
@@ -893,6 +907,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   void initState() {
     super.initState();
+    _driver.attach();
     _cinemaSkip = CinemaSkipController(onSkip: _manager.nextInQueue);
     _configureCinemaSkip();
     _syncCinemaSkip();
@@ -1155,11 +1170,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
     if (PlatformDetection.isAndroid) {
       _screenLockSub = _pipService.onScreenLock.listen(_onScreenLock);
-      if (PlatformDetection.isTV) {
-        _userLeftAppSub = _pipService.onUserLeftApp.listen((_) {
-          _userLeftApp = true;
-        });
-      }
+      _userLeftAppSub = _pipService.onUserLeftApp.listen((_) {
+        _userLeftApp = true;
+        if (_driverControlsPinned) unawaited(_driver.reset());
+      });
     }
 
     if (PlatformDetection.useDesktopUi) {
@@ -1186,6 +1200,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   @override
   void dispose() {
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
+    _driver.dispose(userLeave: !_isMinimizing && !_manager.playbackDeferredToExternalPlayer);
     _closeQueuePanel();
     _cancelPopAfterBackKeyUp?.call();
     _trickplayLoadGeneration++;
@@ -2936,6 +2951,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// then reports its end, so the server counts it played.
   Future<void> _exitPlayback({bool finished = false}) async {
     if (_isStopping) return;
+    unawaited(_driver.reset());
     // A group or remote can move the queue during the awaits below, and only
     // the item exiting now counts as finished.
     final exitingItem = _queue.currentItem;
@@ -2983,6 +2999,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
 
   Future<void> _minimizePlayer() async {
     if (_isStopping || !_canMinimize) return;
+    unawaited(_driver.reset(userLeave: false));
     setState(() {
       _isStopping = true;
     });
@@ -3095,6 +3112,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final hideDelay = delay ?? _prefs.resolveControlsHideDelay();
     _hideTimer = Timer(hideDelay, () {
       if (!mounted) return;
+      if (_driverControlsPinned) return;
       // Closing a dialog gives focus back to the button that opened it, so the
       // controls stay up while one is open.
       if (_routeCovered) {
@@ -3229,6 +3247,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       _showControls();
       return;
     }
+    if (_driverControlsPinned) {
+      _showControls();
+      return;
+    }
     if (_controlsVisible) {
       _hideTimer?.cancel();
       setState(() => _controlsVisible = false);
@@ -3265,6 +3287,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       return true;
     }
     if (_dismissTopOverlayRouteIfAny()) {
+      return true;
+    }
+    if (_driverControlsPinned) {
+      _showControls();
       return true;
     }
     if (_controlsVisible) {
@@ -4460,8 +4486,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           child: ColoredBox(color: Colors.black),
                         ),
                       _buildPausedDescriptionOverlay(),
-                      if (_controlsVisible &&
-                          !_isOsdLocked &&
+                      if ((_controlsVisible || _driverControlsPinned) &&
+                          (!_isOsdLocked || _driverControlsPinned) &&
                           !hideOsdForPreroll)
                         // Hidden rather than removed while the subtitle delay
                         // is open, so closing it can hand focus back to the
@@ -4550,7 +4576,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       if (_temporarySpeedActive && !PlatformDetection.isTV)
                         _buildTemporarySpeedOverlay(),
                       _buildSwipeSeekOverlay(),
-                      if (_isOsdLocked && !hideOsdForPreroll)
+                      if (_isOsdLocked && !_driverControlsPinned && !hideOsdForPreroll)
                         _buildLockedOverlay(),
                       if (_isSkipSegmentButtonVisible)
                         SkipSegmentOverlay(
@@ -4639,6 +4665,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           focusNode: _tvNextUpPlayFocus,
                           dismissFocusNode: _tvNextUpDismissFocus,
                         ),
+                      if (kidsMode || (hideOsdForPreroll && _driverControlsPinned) ||
+                          (_subtitleDelayOpen && _driverControlsPinned))
+                        _driver.build(context),
                     ],
                   ),
                 ),
@@ -4805,7 +4834,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
     final hwDecodingEnabled = _prefs.get(UserPreferences.hardwareDecoding);
     const selectedVo = 'gpu';
-    if (PlatformDetection.useNativeVideoSurface) {
+    if (MpvDriverSurfaceHandoff.useNativeCenter(
+      android: PlatformDetection.isAndroid,
+      tv: PlatformDetection.isTV,
+      driverAvailable: _driver.output.state.available || MpvDriverSurfaceHandoff.driverAvailable,
+    )) {
       return Positioned.fill(
         child: NativeVideoView(
           player: mediaKitBackend.player,
@@ -6531,6 +6564,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         };
 
         final secondaryButtons = _wireTvSecondaryEnds([
+          if (_driver.output.state.available) _driver.control(),
           for (final button in osdButtonLayout.ordered(
             OsdButton.values,
             (button) => button.id,

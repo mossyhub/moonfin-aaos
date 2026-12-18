@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:moonfin_native_video/moonfin_native_video.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:playback_core/playback_core.dart';
 
@@ -753,7 +754,13 @@ class MediaKitPlayerBackend extends PlayerBackend
   static const String _libassFontAsset = 'assets/fonts/NotoSansCJK-Regular.otf';
   static const String _libassFontFamily = 'Noto Sans CJK SC';
 
-  static bool get _useNativeSurface => PlatformDetection.useNativeVideoSurface;
+  static bool get _useNativeSurface =>
+      PlatformDetection.useNativeVideoSurface ||
+      MpvDriverSurfaceHandoff.useNativeCenter(
+        android: PlatformDetection.isAndroid,
+        tv: PlatformDetection.isTV,
+        driverAvailable: MpvDriverSurfaceHandoff.driverAvailable,
+      );
 
   @visibleForTesting
   MediaKitPlayerBackend.forTesting(Player player, UserPreferences prefs)
@@ -833,6 +840,9 @@ class MediaKitPlayerBackend extends PlayerBackend
   }) {
     final hwDecodingEnabled = prefs.get(UserPreferences.hardwareDecoding);
     final hwdec = _controllerHwdec(hwDecodingEnabled);
+    if (PlatformDetection.isAndroid && !PlatformDetection.isTV) {
+      unawaited(MpvDriverSurfaceHandoff.probeDriverAvailability());
+    }
 
     final player = MpvPlayerRegistry.instance.create(
       configuration: PlayerConfiguration(

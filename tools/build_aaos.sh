@@ -10,8 +10,8 @@ export JAVA_HOME="$JDK" ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/home/lance/.local
 export MOONFIN_AAOS=true
 export PATH="$JAVA_HOME/bin:$PATH"
 export GRADLE_OPTS="${GRADLE_OPTS:-} -Dorg.gradle.workers.max=1 -Dorg.gradle.parallel=false -Dorg.gradle.daemon=false -Dkotlin.compiler.execution.strategy=in-process '-Dorg.gradle.jvmargs=-Xmx${MOONFIN_GRADLE_HEAP:-3g} -XX:MaxMetaspaceSize=${MOONFIN_GRADLE_METASPACE:-1024m} -Dfile.encoding=UTF-8 -XX:+UseSerialGC -XX:ActiveProcessorCount=2'"
-VERSION="${MOONFIN_VERSION:-3.2.0}"
-CODE="${MOONFIN_VERSION_CODE:-30000170}"
+VERSION="${MOONFIN_VERSION:-3.2.1}"
+CODE="${MOONFIN_VERSION_CODE:-30000171}"
 UPLOAD=0
 if [[ "${1:-}" == --upload ]]; then UPLOAD=1; shift; fi
 [[ $# -eq 0 ]] || { echo 'usage: build_aaos.sh [--upload]' >&2; exit 2; }
@@ -36,6 +36,6 @@ python3 tools/verify_aaos_bundle.py "$AAB" "$VERSION" "$CODE"
 if [[ $UPLOAD -eq 1 ]]; then
     "$HOME/.local/play-api-venv/bin/python" "$ROOT/tools/upload_aaos.py" \
       --aab "$AAB" --version-name "$VERSION" --version-code "$CODE" \
-      --notes 'Initial Moonfin AAOS internal release.' \
+      --notes "${MOONFIN_NOTES:-Driver display video switching and center playback controls.}" \
       --sa "$SIGN_DIR/play-service-account.json"
 fi

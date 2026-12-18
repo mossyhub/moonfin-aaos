@@ -24,11 +24,41 @@ class NativeVideoView(
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var surfaceRef: Long = 0L
+    private var channelLive = true
     internal var leaveCensus: (() -> Unit)? = null
     private var pendingReleaseRef: Long = 0L
     private var releaseRunnable: Runnable? = null
 
     companion object {
+        private var activeView: NativeVideoView? = null
+        private var latestDriverGeneration: Long? = null
+        private val driverRefs = HashMap<Long, Long>()
+        private val retainedRefs = HashSet<Long>()
+
+        val driverDisplaySink = object : DriverDisplaySink {
+            override val isLive: Boolean get() = activeView?.channelLive == true
+            override fun attach(surface: Surface, generation: Long, width: Int, height: Int): Boolean {
+                val view = activeView ?: return false
+                if (latestDriverGeneration?.let { generation < it } == true) return false
+                val previous = latestDriverGeneration
+                if (previous == generation) return driverRefs[generation] != null
+                if (!surface.isValid || width <= 0 || height <= 0) return false
+                val ref = newGlobalObjectRef(surface)
+                if (ref == 0L) return false
+                latestDriverGeneration = generation
+                driverRefs[generation] = ref
+                view.channel.invokeMethod("onDriverSurfaceReady", mapOf(
+                    "generation" to generation, "wid" to ref, "width" to width, "height" to height,
+                ))
+                return true
+            }
+            override fun restoreCenter(generation: Long) {
+                if (latestDriverGeneration?.let { generation < it } == true) return
+                latestDriverGeneration = generation
+                activeView?.channel?.invokeMethod("onDriverSurfaceDestroyed", mapOf("generation" to generation))
+            }
+        }
+
         private var methodNewGlobalObjectRef: Method? = null
         private var methodDeleteGlobalObjectRef: Method? = null
 
@@ -42,14 +72,17 @@ class NativeVideoView(
 
         fun newGlobalObjectRef(surface: Surface): Long {
             return try {
-                (methodNewGlobalObjectRef?.invoke(null, surface) as? Long) ?: 0L
+                val ref = (methodNewGlobalObjectRef?.invoke(null, surface) as? Long) ?: 0L
+                if (ref != 0L) retainedRefs.add(ref)
+                ref
             } catch (_: Throwable) {
                 0L
             }
         }
 
         fun deleteGlobalObjectRef(ref: Long) {
-            if (ref == 0L) return
+            if (ref == 0L || !retainedRefs.remove(ref)) return
+            driverRefs.entries.removeAll { it.value == ref }
             try {
                 methodDeleteGlobalObjectRef?.invoke(null, ref)
             } catch (_: Throwable) {}
@@ -63,6 +96,7 @@ class NativeVideoView(
         surfaceView.keepScreenOn = true
         surfaceView.holder.addCallback(this)
         channel.setMethodCallHandler(this)
+        activeView = this
     }
 
     override fun getView(): View = surfaceView
@@ -84,9 +118,9 @@ class NativeVideoView(
         val ref = surfaceRef
         surfaceRef = 0L
 
-        channel.invokeMethod("onSurfaceDestroyed", null)
+        channel.invokeMethod("onSurfaceDestroyed", mapOf("wid" to ref))
 
-        if (ref != 0L) {
+        if (ref != 0L && driverRefs.isEmpty()) {
             scheduleDeferredRelease(ref)
         }
     }
@@ -94,8 +128,8 @@ class NativeVideoView(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "releaseRef" -> {
-                cancelDeferredRelease()
                 val ref = (call.arguments as? Number)?.toLong() ?: 0L
+                if (pendingReleaseRef == ref) cancelDeferredRelease()
                 deleteGlobalObjectRef(ref)
                 result.success(null)
             }
@@ -105,6 +139,9 @@ class NativeVideoView(
 
     override fun dispose() {
         leaveCensus?.invoke()
+        channelLive = false
+        val ownsOutput = activeView === this
+        if (ownsOutput) activeView = null
         channel.setMethodCallHandler(null)
         surfaceView.holder.removeCallback(this)
 
@@ -113,6 +150,9 @@ class NativeVideoView(
         val ref = surfaceRef
         surfaceRef = 0L
         deleteGlobalObjectRef(ref)
+        if (ownsOutput) {
+            driverRefs.values.toList().forEach(::deleteGlobalObjectRef)
+        }
     }
 
     private fun scheduleDeferredRelease(ref: Long) {

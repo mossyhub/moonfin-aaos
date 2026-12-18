@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'mpv_driver_surface_handoff.dart';
 import 'unscaled_platform_view.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -76,9 +77,14 @@ class _NativeVideoViewState extends State<NativeVideoView> {
   static const String _viewType = 'moonfin/native_video';
 
   MethodChannel? _channel;
+  MethodChannel? _releaseChannel;
   _SurfaceState? _surface;
-  int? _releaseWid;
   Future<void> _pendingOp = Future<void>.value();
+  late final MpvDriverSurfaceHandoff _handoff = MpvDriverSurfaceHandoff(
+    attach: (surface) => _onSurfaceReady(surface.wid, surface.width, surface.height),
+    detach: _detachSurface,
+    releaseRef: _releaseRef,
+  );
 
   NativePlayer get _native => widget.player.platform as NativePlayer;
 
@@ -104,7 +110,8 @@ class _NativeVideoViewState extends State<NativeVideoView> {
     try {
       final dynamic dyn = _native;
       final value = await Future.value(dyn.getProperty(key));
-      return value.toString();
+      final text = value?.toString();
+      return text == null || text.isEmpty || text == 'null' ? null : text;
     } catch (_) {
       return null;
     }
@@ -112,13 +119,16 @@ class _NativeVideoViewState extends State<NativeVideoView> {
 
   Future<void> _restoreSubtitleState({
     required String? sid,
+    required String? secondarySid,
+    required String? visibility,
   }) async {
-    if (sid == null || sid.isEmpty) {
-      return;
+    if (sid != null && sid.isNotEmpty) await _setProperty('sid', sid);
+    if (secondarySid != null && secondarySid.isNotEmpty) {
+      await _setProperty('secondary-sid', secondarySid);
     }
-    await _setProperty('sid', sid);
-    await _setProperty('secondary-sid', 'no');
-    await _setProperty('sub-visibility', 'yes');
+    if (visibility != null && visibility.isNotEmpty) {
+      await _setProperty('sub-visibility', visibility);
+    }
   }
 
   String _hwdecMode() {
@@ -131,23 +141,24 @@ class _NativeVideoViewState extends State<NativeVideoView> {
     return _pendingOp;
   }
 
-  Future<void> _teardownSurface({
-    required int? wid,
-    required MethodChannel? channel,
-  }) async {
-    await _setProperty('vo', 'null');
-    await _setProperty('vid', 'no');
-    await _setProperty('wid', '0');
+  Future<void> _releaseRef(int wid) async {
+    try {
+      await (_releaseChannel ?? _channel)?.invokeMethod('releaseRef', wid);
+    } catch (_) {}
+  }
 
-    if (wid != null) {
-      try {
-        await channel?.invokeMethod('releaseRef', wid);
-      } catch (_) {}
-    }
+  Future<void> _detachSurface() async {
+    await _enqueueMutation(() async {
+      await _setProperty('vo', 'null');
+      await _setProperty('vid', 'no');
+      await _setProperty('wid', '0');
+      _surface = null;
+    });
   }
 
   void _onPlatformViewCreated(int viewId) {
     _channel = MethodChannel('moonfin/native_video_$viewId');
+    _releaseChannel = _channel;
     _channel!.setMethodCallHandler(_handleMethodCall);
   }
 
@@ -158,10 +169,28 @@ class _NativeVideoViewState extends State<NativeVideoView> {
         final wid = (args['wid'] as num).toInt();
         final width = (args['width'] as num).toInt();
         final height = (args['height'] as num).toInt();
-        await _onSurfaceReady(wid, width, height);
+        await _handoff.centerReady(MpvDriverSurface(wid: wid, width: width, height: height));
         return null;
       case 'onSurfaceDestroyed':
-        await _onSurfaceDestroyed();
+        final args = call.arguments as Map?;
+        await _handoff.centerDestroyed(wid: (args?['wid'] as num?)?.toInt());
+        return null;
+      case 'onDriverSurfaceReady':
+      case 'driverSurfaceReady':
+        final args = call.arguments as Map;
+        final generation = (args['generation'] as num).toInt();
+        final wid = (args['wid'] as num).toInt();
+        final width = (args['width'] as num).toInt();
+        final height = (args['height'] as num).toInt();
+        await _handoff.driverReady(generation, MpvDriverSurface(wid: wid, width: width, height: height));
+        return null;
+      case 'onDriverSurfaceDestroyed':
+      case 'driverSurfaceDestroyed':
+      case 'restoreCenter':
+        final args = call.arguments as Map?;
+        final generation = (args?['generation'] as num?)?.toInt() ??
+            (call.arguments as num?)?.toInt();
+        if (generation != null) await _handoff.restoreCenter(generation);
         return null;
       default:
         return null;
@@ -176,6 +205,8 @@ class _NativeVideoViewState extends State<NativeVideoView> {
       }
 
       final sidBefore = await _getProperty('sid');
+      final secondarySidBefore = await _getProperty('secondary-sid');
+      final visibilityBefore = await _getProperty('sub-visibility');
 
       _surface = _SurfaceState(
         wid: wid,
@@ -183,7 +214,6 @@ class _NativeVideoViewState extends State<NativeVideoView> {
         height: height,
         vo: widget.videoOutput,
       );
-      _releaseWid = wid;
 
       await _setProperty('vo', 'null');
       await _setProperty('hwdec', _hwdecMode());
@@ -195,6 +225,8 @@ class _NativeVideoViewState extends State<NativeVideoView> {
       await _setPropertyReady('vo', widget.videoOutput);
       await _restoreSubtitleState(
         sid: sidBefore,
+        secondarySid: secondarySidBefore,
+        visibility: visibilityBefore,
       );
       if (widget.videoOutput == 'gpu') {
         widget.onVoReady?.call();
@@ -225,15 +257,6 @@ class _NativeVideoViewState extends State<NativeVideoView> {
     }
   }
 
-  Future<void> _onSurfaceDestroyed() async {
-    await _enqueueMutation(() async {
-      final wid = _releaseWid;
-      _surface = null;
-      _releaseWid = null;
-      await _teardownSurface(wid: wid, channel: _channel);
-    });
-  }
-
   @override
   void didUpdateWidget(NativeVideoView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -255,6 +278,8 @@ class _NativeVideoViewState extends State<NativeVideoView> {
 
       if (voChanged) {
         final sidBefore = await _getProperty('sid');
+        final secondarySidBefore = await _getProperty('secondary-sid');
+        final visibilityBefore = await _getProperty('sub-visibility');
 
         final s = _surface!;
         await _setProperty('vo', 'null');
@@ -265,6 +290,8 @@ class _NativeVideoViewState extends State<NativeVideoView> {
         await _setPropertyReady('vo', widget.videoOutput);
         await _restoreSubtitleState(
           sid: sidBefore,
+          secondarySid: secondarySidBefore,
+          visibility: visibilityBefore,
         );
         if (widget.videoOutput == 'gpu') {
           widget.onVoReady?.call();
@@ -278,19 +305,9 @@ class _NativeVideoViewState extends State<NativeVideoView> {
 
   @override
   void dispose() {
-    final wid = _releaseWid;
-    final channel = _channel;
-
-    _surface = null;
-    _releaseWid = null;
-
     _channel?.setMethodCallHandler(null);
     _channel = null;
-
-    unawaited(_pendingOp.then((_) {
-      return _teardownSurface(wid: wid, channel: channel);
-    }));
-
+    unawaited(_handoff.dispose().whenComplete(() { _releaseChannel = null; }));
     super.dispose();
   }
 

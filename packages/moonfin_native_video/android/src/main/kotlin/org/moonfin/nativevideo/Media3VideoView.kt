@@ -30,6 +30,7 @@ import android.view.Surface
 import android.view.SurfaceView
 import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import android.util.Log as AndroidLog
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
@@ -736,6 +737,33 @@ internal fun subtitlePositionChanged(
     old.adGroupIndex != next.adGroupIndex ||
     old.adIndexInAdGroup != next.adIndexInAdGroup
 
+// The center detach and app pause may race the Activity's surface callbacks.
+// Only the exact driver generation suppresses those implicit releases.
+class Media3DriverOutputFence {
+    private var latest: Long? = null
+    private var live: Long? = null
+
+    fun attach(generation: Long): Boolean {
+        if (latest?.let { generation <= it } == true) return false
+        latest = generation
+        live = generation
+        return true
+    }
+
+    fun restore(generation: Long): Boolean {
+        if (latest?.let { generation < it } == true) return false
+        latest = generation
+        live = null
+        return true
+    }
+
+    fun isLive(): Boolean = live != null
+    fun canReleaseForPause(): Boolean = !isLive()
+    fun canReleaseForCenterDetach(): Boolean = !isLive()
+    fun canReleaseForUserLeave(): Boolean = true
+    fun clear() { live = null }
+}
+
 @UnstableApi
 class Media3VideoView(
     private val context: Context,
@@ -936,6 +964,12 @@ class Media3VideoView(
     }
     private val subtitleView = SubtitleView(context)
     private val secondarySubtitleView = SubtitleView(context)
+    private val driverOutputFence = Media3DriverOutputFence()
+    private var driverSubtitleCanvas: FrameLayout? = null
+    private val subtitleCenterParents = HashMap<View, Triple<ViewGroup, Int, ViewGroup.LayoutParams?>>()
+    private var driverGeneration: Long? = null
+    private var driverWidth = 0
+    private var driverHeight = 0
     private lateinit var secondarySubtitleOverlay: SecondarySubtitleOverlay
     private var secondarySubtitleTrackId: Int? = null
     private var secondarySubtitleUrl: String? = null
@@ -1000,7 +1034,7 @@ class Media3VideoView(
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                if (currentMediaType != "audio") {
+                if (currentMediaType != "audio" && driverOutputFence.canReleaseForCenterDetach()) {
                     forceReleasePlayer()
                 }
             }
@@ -2017,6 +2051,78 @@ class Media3VideoView(
 
     override fun getView(): View = containerView
 
+    fun isDriverOutputLive(): Boolean = driverOutputFence.isLive()
+
+    fun attachDriverOutput(generation: Long, surface: Surface, width: Int, height: Int): Boolean {
+        // The Activity/router validates Surface validity; keep this seam testable with a retained Surface.
+        if (isDisposedByFlutter || isPlayerReleased || width <= 0 || height <= 0) return false
+        if (!driverOutputFence.attach(generation)) return false
+        driverGeneration = generation
+        driverWidth = width
+        driverHeight = height
+        if (videoView is SurfaceView) player.clearVideoSurfaceView(videoView as SurfaceView)
+        if (videoView is TextureView) player.clearVideoTextureView(videoView as TextureView)
+        player.setVideoSurface(surface)
+        firstFrameCover.visibility = View.VISIBLE
+        moveSubtitlesToDriver()
+        applyVideoLayout()
+        return true
+    }
+
+    fun restoreCenter(generation: Long) {
+        if (!driverOutputFence.restore(generation)) return
+        if (driverGeneration == null) return
+        driverGeneration = null
+        if (!isPlayerReleased && !isDisposedByFlutter) {
+            player.clearVideoSurface()
+            if (videoView is SurfaceView) player.setVideoSurfaceView(videoView as SurfaceView)
+            if (videoView is TextureView) player.setVideoTextureView(videoView as TextureView)
+        }
+        restoreSubtitlesToCenter()
+        applyVideoLayout()
+        firstFrameCover.visibility = if (firstFrameRendered) View.GONE else View.VISIBLE
+    }
+
+    fun setDriverSubtitleCanvas(canvas: FrameLayout?) {
+        if (driverSubtitleCanvas === canvas) return
+        if (driverSubtitleCanvas != null) restoreSubtitlesToCenter()
+        driverSubtitleCanvas = canvas
+        if (driverOutputFence.isLive()) {
+            moveSubtitlesToDriver()
+            applyVideoLayout()
+        }
+    }
+
+    private fun moveSubtitlesToDriver() {
+        val canvas = driverSubtitleCanvas ?: return
+        for (view in listOf(subtitleView, secondarySubtitleView)) {
+            val parent = view.parent as? ViewGroup ?: continue
+            if (parent === canvas) continue
+            if (view !in subtitleCenterParents) subtitleCenterParents[view] = Triple(parent, parent.indexOfChild(view), view.layoutParams)
+            parent.removeView(view)
+            canvas.addView(view, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+            ))
+        }
+    }
+
+    private fun restoreSubtitlesToCenter() {
+        for (view in listOf(subtitleView, secondarySubtitleView)) {
+            val (parent, index, params) = subtitleCenterParents.remove(view) ?: continue
+            val current = view.parent as? ViewGroup
+            if (current === parent) continue
+            current?.removeView(view)
+            if (params == null) parent.addView(view, index.coerceAtMost(parent.childCount))
+            else parent.addView(view, index.coerceAtMost(parent.childCount), params)
+        }
+    }
+
+    private fun clearDriverOutput() {
+        driverOutputFence.clear()
+        driverGeneration = null
+        restoreSubtitlesToCenter()
+    }
+
     fun isReattachable(): Boolean = !isDisposedByFlutter
 
     fun isPlayerLive(): Boolean = !isPlayerReleased && !isDisposedByFlutter
@@ -2076,6 +2182,7 @@ class Media3VideoView(
     fun isAudioPlayback(): Boolean = currentMediaType == "audio"
 
     fun forceReleasePlayer() {
+        clearDriverOutput()
         if (isPlayerReleased) return
         cancelRateStartup()
         frameTiming.reset()
@@ -3424,9 +3531,9 @@ class Media3VideoView(
 
                 "stop" -> {
                     stopPlaybackAndRestoreDisplayMode()
-                    if (isDisposedByFlutter && currentMediaType != "audio") {
+                    if (driverOutputFence.isLive() || (isDisposedByFlutter && currentMediaType != "audio")) {
                         forceReleasePlayer()
-                        Media3Bridge.detachView(this)
+                        if (isDisposedByFlutter) Media3Bridge.detachView(this)
                     }
                     result.success(null)
                 }
@@ -3443,9 +3550,14 @@ class Media3VideoView(
                 }
 
                 "appPaused" -> {
-                    if (currentMediaType != "audio") {
+                    if (currentMediaType != "audio" && driverOutputFence.canReleaseForPause()) {
                         forceReleasePlayer()
                     }
+                    result.success(null)
+                }
+
+                "appUserLeave" -> {
+                    if (driverOutputFence.canReleaseForUserLeave()) forceReleasePlayer()
                     result.success(null)
                 }
 
@@ -3656,10 +3768,17 @@ class Media3VideoView(
 
                 "stop" -> {
                     stopPlaybackAndRestoreDisplayMode()
-                    if (isDisposedByFlutter && currentMediaType != "audio") {
+                    if (driverOutputFence.isLive() || (isDisposedByFlutter && currentMediaType != "audio")) {
                         forceReleasePlayer()
-                        Media3Bridge.detachView(this)
+                        if (isDisposedByFlutter) Media3Bridge.detachView(this)
                     }
+                }
+
+                "appPaused" -> {
+                    if (currentMediaType != "audio" && driverOutputFence.canReleaseForPause()) forceReleasePlayer()
+                }
+                "appUserLeave" -> {
+                    if (driverOutputFence.canReleaseForUserLeave()) forceReleasePlayer()
                 }
 
                 "release" -> {
@@ -5260,8 +5379,8 @@ class Media3VideoView(
             return
         }
 
-        val containerWidth = containerView.width
-        val containerHeight = containerView.height
+        val containerWidth = if (driverOutputFence.isLive()) driverWidth else containerView.width
+        val containerHeight = if (driverOutputFence.isLive()) driverHeight else containerView.height
         val sourceWidth = videoWidthPx.toFloat() * videoPixelRatio
         val sourceHeight = videoHeightPx.toFloat()
         if (containerWidth <= 0 || containerHeight <= 0 || sourceWidth <= 0f || sourceHeight <= 0f) {

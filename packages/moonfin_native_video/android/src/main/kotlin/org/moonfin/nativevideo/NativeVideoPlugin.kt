@@ -2,6 +2,8 @@ package org.moonfin.nativevideo
 
 import android.content.Context
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -10,12 +12,14 @@ import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 
-class NativeVideoPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
+class NativeVideoPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
     private var media3ControlChannel: MethodChannel? = null
     private var media3EventsChannel: EventChannel? = null
     private var media3ActivityChannel: MethodChannel? = null
     private var transmuxChannel: MethodChannel? = null
     private var transmuxEventsChannel: EventChannel? = null
+    private var driverDisplayChannel: DriverDisplayChannel? = null
+    private var driverMessenger: BinaryMessenger? = null
     private var applicationContext: Context? = null
 
     // The sink this plugin instance registered via onListen. Media3Bridge's sink
@@ -26,6 +30,7 @@ class NativeVideoPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventC
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         applicationContext = binding.applicationContext
+        driverMessenger = binding.binaryMessenger
         Media3Bridge.onPluginAttached(binding.applicationContext)
 
         binding.platformViewRegistry.registerViewFactory(
@@ -89,6 +94,9 @@ class NativeVideoPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventC
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        driverDisplayChannel?.let { DriverDisplayRuntime.detach(it) }
+        driverDisplayChannel = null
+        driverMessenger = null
         media3ActivityChannel?.setMethodCallHandler(null)
         media3ActivityChannel = null
 
@@ -112,6 +120,25 @@ class NativeVideoPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, EventC
 
         Media3Transmux.clearEventSink(registeredTransmuxSink)
         registeredTransmuxSink = null
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        val messenger = driverMessenger ?: return
+        driverDisplayChannel = DriverDisplayRuntime.attach(binding.activity, messenger)
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() {
+        driverDisplayChannel?.let { DriverDisplayRuntime.detach(it, closeOutput = false) }
+        driverDisplayChannel = null
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+        onAttachedToActivity(binding)
+    }
+
+    override fun onDetachedFromActivity() {
+        driverDisplayChannel?.let { DriverDisplayRuntime.detach(it) }
+        driverDisplayChannel = null
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.system.Os
+import android.view.Surface
+import android.widget.FrameLayout
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -99,6 +101,35 @@ object Media3Bridge {
 
     private val pendingCalls = ArrayDeque<Pair<String, Any?>>()
 
+    private var driverOutputView: Media3VideoView? = null
+    private var driverSubtitleCanvas: FrameLayout? = null
+
+    val driverDisplaySink = object : DriverDisplaySink {
+        override val isLive: Boolean get() = activeView?.let { it.isPlayerLive() && it.role != "preview" && !it.isAudioPlayback() } == true
+        override fun attach(surface: Surface, generation: Long, width: Int, height: Int): Boolean {
+            val view = activeView ?: return false
+            if (view.role == "preview" || !view.isPlayerLive()) return false
+            if (!view.attachDriverOutput(generation, surface, width, height)) return false
+            driverOutputView = view
+            return true
+        }
+        override fun restoreCenter(generation: Long) {
+            val view = driverOutputView ?: activeView
+            view?.restoreCenter(generation)
+            if (driverOutputView === view && view?.isDriverOutputLive() != true) driverOutputView = null
+        }
+    }
+
+    fun registerDriverDisplaySinks() {
+        DriverDisplayOutputRouter.registerSink("media3", driverDisplaySink)
+        DriverDisplayOutputRouter.registerSink("mpv", NativeVideoView.driverDisplaySink)
+    }
+
+    fun setDriverSubtitleCanvas(canvas: FrameLayout?) {
+        driverSubtitleCanvas = canvas
+        (driverOutputView ?: activeView)?.setDriverSubtitleCanvas(canvas)
+    }
+
     // Lets a persistent (still-mounted) view reclaim control routing after
     // another view attached. Everything here stays on the main thread, where
     // platform view create/dispose and method-channel callbacks all run.
@@ -107,6 +138,7 @@ object Media3Bridge {
     fun registerView(viewId: Int, view: Media3VideoView) {
         if (viewId < 0) return
         viewRegistry[viewId] = view
+        registerDriverDisplaySinks()
     }
 
     fun unregisterView(viewId: Int, view: Media3VideoView) {
@@ -124,6 +156,7 @@ object Media3Bridge {
 
     fun onPluginAttached(context: Context) {
         appContext = context.applicationContext
+        registerDriverDisplaySinks()
         // libass finds system fonts through fontconfig, whose only writable
         // cache dir comes from this variable. Without it every player that
         // meets ASS subtitles rescans all of /system/fonts before playing.
@@ -175,6 +208,7 @@ object Media3Bridge {
             }
         }
         activeView = view
+        driverSubtitleCanvas?.let { view.setDriverSubtitleCanvas(it) }
         emitViewReady()
         // A queued source is the newer intent, so it wins over the carried
         // one rather than being replayed after it.

@@ -18,6 +18,7 @@ import '../../../data/services/log_service.dart';
 import '../../../data/services/user_data_sync.dart';
 import '../../../data/repositories/item_mutation_repository.dart';
 import '../../../playback/live_captions.dart';
+import '../../widgets/playback/driver_display_toggle.dart';
 import '../../../playback/subtitle_style.dart';
 import '../../../playback/subtitle_view_config.dart';
 import '../../../playback/system_volume.dart';
@@ -100,6 +101,19 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     final backend = _manager.backend;
     return backend is HtmlVideoBackend ? backend : null;
   }
+
+  late final _driver = DriverDisplayScreenBinding(
+    backend: () => _manager.backend,
+    prefersMedia3: () => _prefs.get(UserPreferences.playbackEnginePreference) ==
+        PlaybackEnginePreference.media3,
+    changed: () {
+      if (mounted) setState(() {});
+    },
+    showControls: () {
+      if (mounted) _showInfo();
+    },
+  );
+  bool get _driverControlsPinned => _driver.pinned;
 
   late int _currentIndex;
   bool _leavingPlayer = false;
@@ -197,6 +211,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
   StreamSubscription<bool>? _pipChangedSub;
   StreamSubscription<String>? _pipActionSub;
   StreamSubscription<bool>? _pipScreenLockSub;
+  StreamSubscription<void>? _userLeftAppSub;
   StreamSubscription<bool>? _pipPlayingSub;
   bool _wasPlayingBeforeScreenLock = false;
 
@@ -246,6 +261,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
   @override
   void initState() {
     super.initState();
+    _driver.attach();
     _syncedChannels = [
       for (final channel in widget.channels) channel.withSyncedUserData(),
     ];
@@ -307,6 +323,11 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     _startProgramRefresh();
 
     WidgetsBinding.instance.addObserver(this);
+    if (PlatformDetection.isAndroid) {
+      _userLeftAppSub = _pipService.onUserLeftApp.listen((_) {
+        if (_driverControlsPinned) unawaited(_driver.reset());
+      });
+    }
     if (PlatformDetection.isMobile) {
       _initBrightness();
       _initSystemVolume();
@@ -327,6 +348,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
   @override
   void dispose() {
     userDataSync.removeListener(_onChannelUserDataChanged);
+    _driver.dispose();
     _screensaverPlayingSub?.cancel();
     _screensaverController.setPlaybackActive(false);
     _carouselPrewarm?.dispose();
@@ -350,6 +372,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     _pipChangedSub?.cancel();
     _pipActionSub?.cancel();
     _pipScreenLockSub?.cancel();
+    _userLeftAppSub?.cancel();
     _pipPlayingSub?.cancel();
     if (PlatformDetection.isAndroid && !PlatformDetection.isTV) {
       _pipService.enableAutoPiP(false, owner: this);
@@ -1264,6 +1287,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     final hideDelay = _prefs.resolveControlsHideDelay();
     _hideTimer = Timer(hideDelay, () {
       if (!mounted) return;
+      if (_driverControlsPinned) return;
       if (_isOverlayInteractionActive) {
         _scheduleHide();
         return;
@@ -1345,6 +1369,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
 
   void _hideInfo() {
     _hideTimer?.cancel();
+    if (_driverControlsPinned) return;
     if (_infoVisible) {
       setState(() => _infoVisible = false);
     }
@@ -1867,6 +1892,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
   Future<void> _exitPlayback() async {
     if (_isStopping) return;
     _isStopping = true;
+    unawaited(_driver.reset());
     await _manager.stop(userInitiated: false);
     await _releasePlayerDisplayMode();
     if (mounted) Navigator.of(context).pop();
@@ -1918,6 +1944,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     _leavingPlayer = true;
     try {
       _isStopping = true;
+      unawaited(_driver.reset());
       await _manager.stop(userInitiated: false);
       await _releasePlayerDisplayMode();
       // Pop rather than replace, so whoever opened the player sees it close
@@ -2159,6 +2186,10 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
           return;
         }
         if (_isBackNavigationSuppressed) return;
+        if (_driverControlsPinned) {
+          _showInfo();
+          return;
+        }
         // Back dismisses the on-screen controls first; only exit the player once
         // the OSD is already hidden (e.g. after returning from the EPG overlay,
         // where a focused control otherwise keeps the OSD pinned open).
@@ -2208,7 +2239,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
                   if (PlatformDetection.isMobile) _buildVolumeOverlay(),
                   if (_isGuidePickerOpen) _buildGuideOverlay(),
                   if (_isCarouselOpen) _buildChannelCarouselOverlay(),
-                  if (_infoVisible &&
+                  if ((_infoVisible || _driverControlsPinned) &&
                       !_isGuidePickerOpen &&
                       !_isCarouselOpen) ...[
                     const Positioned.fill(
@@ -2223,6 +2254,7 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
                       !_isGuidePickerOpen &&
                       !_isCarouselOpen)
                     _buildChannelFailedCard(),
+                  if (!_infoVisible && _driverControlsPinned) _driver.build(context),
                 ],
               ),
             ),
@@ -2279,7 +2311,11 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     if (mediaKitBackend == null) {
       return const ColoredBox(color: Colors.black);
     }
-    if (PlatformDetection.useNativeVideoSurface) {
+    if (MpvDriverSurfaceHandoff.useNativeCenter(
+      android: PlatformDetection.isAndroid,
+      tv: PlatformDetection.isTV,
+      driverAvailable: _driver.output.state.available || MpvDriverSurfaceHandoff.driverAvailable,
+    )) {
       return NativeVideoView(
         player: mediaKitBackend.player,
         fill: Colors.black,
@@ -2609,6 +2645,10 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
       padding: const EdgeInsets.only(top: AppSpacing.spaceSm),
       child: Row(
         children: [
+          if (_driver.output.state.available) ...[
+            _driver.control(),
+            const SizedBox(width: AppSpacing.spaceSm),
+          ],
           if (_canRewind) ...[
             _buildOverlayControlButton(
               focusNode: PlatformDetection.isTV ? _tvSkipBackFocus : null,

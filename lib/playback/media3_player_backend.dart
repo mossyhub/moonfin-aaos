@@ -1602,6 +1602,10 @@ class Media3PlayerBackend extends PlayerBackend
   Future<void> release({bool previewOnly = false}) =>
       _teardown('release', previewOnly ? const {'previewOnly': true} : null);
 
+  Future<void> appUserLeave() async {
+    await _invoke<void>('appUserLeave');
+  }
+
   Future<void> appPaused() async {
     await _invoke<void>('appPaused');
   }
