@@ -300,6 +300,34 @@ void main() {
 
   Finder label(String text) => find.byTooltip(text);
 
+  Future<void> leaveForeground(WidgetTester tester) async {
+    addTearDown(() => tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+    await messenger.handlePlatformMessage(
+      'org.moonfin.androidtv/pip',
+      const StandardMethodCodec().encodeMethodCall(
+        const MethodCall('onUserLeftApp'),
+      ),
+      (_) {},
+    );
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+  }
+
+  testWidgets('Live TV driver playback survives Home without restoring center', (tester) async {
+    await mount(tester);
+    await tester.tap(find.byKey(_toggle));
+    await tester.pump();
+    expect(target, 'driver');
+    final restores = calls.where((c) => c.method == 'restoreCenter').length;
+    await leaveForeground(tester);
+    expect(target, 'driver');
+    expect(calls.where((c) => c.method == 'restoreCenter'), hasLength(restores));
+    expect(manager.stops, 0);
+    await tester.pumpWidget(const SizedBox());
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('Live TV exposes the pinned toggle and keeps center controls', (
     tester,
   ) async {

@@ -26,6 +26,10 @@ existing `com.blazelink.mossyfin.aaos` Mossyfin listing.
 - Weekly upstream sync uses `tools/moonfin_weekly_sync.sh` and only published,
   non-prerelease GitHub tags. Keep feature code in new AAOS/driver-display files
   with small upstream hooks so merges preserve the overlay without large rewrites.
+- Driver-display video remains owned when Home/Recents or another center app
+  takes foreground; explicit player Stop/exit restores center. The native media
+  session is the foreground-service owner for video; physical OEM behavior is
+  verified separately.
 - The Jellyfin AAOS weekly job is paused separately; Moonfin has its own weekly
   job and never reuses or resumes the Jellyfin job.
 - Play Console listing: `4972242000285129154`; dedicated internal track:

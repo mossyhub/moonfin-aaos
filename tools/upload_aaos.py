@@ -25,9 +25,9 @@ def main():
     parser.add_argument('--aab', type=Path, required=True)
     parser.add_argument('--sa', type=Path, required=True)
     parser.add_argument('--edit-id')
-    parser.add_argument('--version-name', default='3.2.1')
-    parser.add_argument('--version-code', type=int, default=30000171)
-    parser.add_argument('--notes', default='Driver display video switching and center playback controls.')
+    parser.add_argument('--version-name', default='3.2.2')
+    parser.add_argument('--version-code', type=int, default=30000172)
+    parser.add_argument('--notes', default='Keep driver-display playback running when Moonfin is in the background.')
     args = parser.parse_args()
     assert args.aab.is_file(), 'AAB missing'
     digest = hashlib.sha256(args.aab.read_bytes()).hexdigest()

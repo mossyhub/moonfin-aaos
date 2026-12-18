@@ -211,7 +211,6 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
   StreamSubscription<bool>? _pipChangedSub;
   StreamSubscription<String>? _pipActionSub;
   StreamSubscription<bool>? _pipScreenLockSub;
-  StreamSubscription<void>? _userLeftAppSub;
   StreamSubscription<bool>? _pipPlayingSub;
   bool _wasPlayingBeforeScreenLock = false;
 
@@ -323,11 +322,6 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     _startProgramRefresh();
 
     WidgetsBinding.instance.addObserver(this);
-    if (PlatformDetection.isAndroid) {
-      _userLeftAppSub = _pipService.onUserLeftApp.listen((_) {
-        if (_driverControlsPinned) unawaited(_driver.reset());
-      });
-    }
     if (PlatformDetection.isMobile) {
       _initBrightness();
       _initSystemVolume();
@@ -372,7 +366,6 @@ class _LiveTvPlayerScreenState extends State<LiveTvPlayerScreen>
     _pipChangedSub?.cancel();
     _pipActionSub?.cancel();
     _pipScreenLockSub?.cancel();
-    _userLeftAppSub?.cancel();
     _pipPlayingSub?.cancel();
     if (PlatformDetection.isAndroid && !PlatformDetection.isTV) {
       _pipService.enableAutoPiP(false, owner: this);

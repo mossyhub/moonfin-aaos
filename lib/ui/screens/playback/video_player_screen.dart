@@ -1171,8 +1171,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     if (PlatformDetection.isAndroid) {
       _screenLockSub = _pipService.onScreenLock.listen(_onScreenLock);
       _userLeftAppSub = _pipService.onUserLeftApp.listen((_) {
+        if (_driverControlsPinned) {
+          _userLeftApp = false;
+          _userLeftAppAt = null;
+          // Home/Recents or another center app must not stop a driver-owned movie.
+          return;
+        }
         _userLeftApp = true;
-        if (_driverControlsPinned) unawaited(_driver.reset());
       });
     }
 
