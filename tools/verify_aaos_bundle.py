@@ -29,7 +29,7 @@ assert features.get('android.hardware.type.automotive') == 'true', 'automotive n
 assert features.get('android.software.leanback') == 'false', 'leanback should stay optional'
 app = root.find('application')
 assert app is not None, 'application missing'
-assert app.get(a + 'appCategory') == 'video', 'wrong app category'
+assert app.get(a + 'appCategory') in {'video', '2'}, 'wrong app category'  # Android ApplicationInfo.CATEGORY_VIDEO
 assert app.get(a + 'label') == 'Moonfin', 'wrong label'
 assert app.get(a + 'icon', '').startswith('@'), 'missing icon'
 assert any(n.get(a + 'name') == 'com.android.automotive.application.DISTRACTION_OPTIMIZED' and n.get(a + 'value') == 'true' for n in app.findall('meta-data')), 'distraction metadata missing'
