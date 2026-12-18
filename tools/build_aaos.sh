@@ -34,8 +34,8 @@ AAB="$ROOT/build/app/outputs/bundle/aaosRelease/app-aaos-release.aab"
 "$JAVA_HOME/bin/jarsigner" -verify "$AAB" | grep -qi 'jar verified'
 python3 tools/verify_aaos_bundle.py "$AAB" "$VERSION" "$CODE"
 if [[ $UPLOAD -eq 1 ]]; then
-    "$HOME/.local/play-api-venv/bin/python" "$SIGN_DIR/upload-play.py" \
-      --aab "$AAB" --package com.blazelink.moonfin.aaos --track automotive:internal \
-      --version-name "$VERSION" --status completed --notes 'Initial Moonfin AAOS internal release.' \
+    "$HOME/.local/play-api-venv/bin/python" "$ROOT/tools/upload_aaos.py" \
+      --aab "$AAB" --version-name "$VERSION" --version-code "$CODE" \
+      --notes 'Initial Moonfin AAOS internal release.' \
       --sa "$SIGN_DIR/play-service-account.json"
 fi
